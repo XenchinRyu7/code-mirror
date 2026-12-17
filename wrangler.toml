@@ -1,6 +1,11 @@
 name = "code-mirror"
+main = "worker/index.ts"
 compatibility_date = "2025-02-01"
-pages_build_output_dir = "dist"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
 
 [vars]
 DEFAULT_OWNER = "XenchinRyu7"
