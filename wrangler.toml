@@ -1,0 +1,8 @@
+name = "code-mirror"
+compatibility_date = "2025-02-01"
+pages_build_output_dir = "dist"
+
+[vars]
+DEFAULT_OWNER = "XenchinRyu7"
+DEFAULT_REPO = "nusamart"
+ALLOWED_OWNERS = "XenchinRyu7"

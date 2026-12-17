@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Code Mirror — Self-Hosted Monaco GitHub Browser</title>
+    <meta
+      name="description"
+      content="Self-hosted Monaco Editor IDE proxied through Cloudflare Pages Functions for fast, multi-repository code browsing."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M12 10L6 16l6 6M20 10l6 6-6 6M18 8l-4 16' fill='none' stroke='%232f81f7' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app" class="ide-shell">
+      <!-- Top Title Bar -->
+      <header class="titlebar" role="banner">
+        <div class="titlebar-left">
+          <button
+            id="btn-toggle-sidebar"
+            class="icon-btn"
+            type="button"
+            title="Toggle Sidebar (Ctrl+B)"
+            aria-label="Toggle Sidebar"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M2 2.5A1.5 1.5 0 0 1 3.5 1h9A1.5 1.5 0 0 1 14 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-11ZM3.5 2a.5.5 0 0 0-.5.5v11a.5.5 0 0 0 .5.5H6V2H3.5ZM7 2v12h5.5a.5.5 0 0 0 .5-.5v-11a.5.5 0 0 0-.5-.5H7Z"/>
+            </svg>
+          </button>
+
+          <button id="btn-repo-switcher" class="selector-btn" type="button" title="Switch Repository (Ctrl+K)">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <h1 id="active-repo-label" class="selector-label">Loading...</h1>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M4.427 7.427l3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z"/>
+            </svg>
+          </button>
+
+          <select id="branch-select" class="branch-select" aria-label="Select Branch" title="Switch Branch"></select>
+          <span id="commit-badge" class="meta-pill mono" title="Latest commit SHA">...</span>
+        </div>
+
+        <div class="titlebar-center">
+          <button
+            id="btn-quick-open"
+            class="quick-open-trigger"
+            type="button"
+            title="Quick Open File (Ctrl+P)"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z"/>
+            </svg>
+            <span>Jump to file...</span>
+            <kbd>Ctrl P</kbd>
+          </button>
+        </div>
+
+        <div class="titlebar-right">
+          <button
+            id="btn-refresh"
+            class="icon-btn"
+            type="button"
+            title="Refresh from GitHub (Bypass Edge Cache)"
+            aria-label="Refresh Repository"
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M1.705 8.005a.75.75 0 0 1 .834.656 5.5 5.5 0 0 0 9.592 2.97l-1.204-1.204a.25.25 0 0 1 .177-.427h3.646a.25.25 0 0 1 .25.25v3.646a.25.25 0 0 1-.427.177l-1.38-1.38A7.002 7.002 0 0 1 1.05 8.84a.75.75 0 0 1 .656-.834ZM8 2.5a5.487 5.487 0 0 0-4.131 1.869l1.204 1.204A.25.25 0 0 1 4.896 6H1.25A.25.25 0 0 1 1 5.75V2.104a.25.25 0 0 1 .427-.177l1.38 1.38A7.002 7.002 0 0 1 14.95 7.16a.75.75 0 0 1-1.49.178A5.5 5.5 0 0 0 8 2.5Z"/>
+            </svg>
+          </button>
+          <button
+            id="btn-theme"
+            class="icon-btn"
+            type="button"
+            title="Switch Dark / Light Theme"
+            aria-label="Toggle Theme"
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 12a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm0-1.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5.657-8.157a.75.75 0 0 1 0 1.061l-1.061 1.06a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734l1.06-1.06a.75.75 0 0 1 1.061 0Zm-9.193 9.193a.75.75 0 0 1 0 1.06l-1.06 1.061a.75.75 0 1 1-1.061-1.06l1.06-1.061a.75.75 0 0 1 1.061 0ZM8 0a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0V.75A.75.75 0 0 1 8 0ZM3 8a.75.75 0 0 1-.75.75H.75a.75.75 0 0 1 0-1.5h1.5A.75.75 0 0 1 3 8Zm13 0a.75.75 0 0 1-.75.75h-1.5a.75.75 0 0 1 0-1.5h1.5A.75.75 0 0 1 16 8Zm-8 5a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0v-1.5A.75.75 0 0 1 8 13Zm3.536-1.464a.75.75 0 0 1 1.06 0l1.061 1.06a.75.75 0 0 1-1.06 1.061l-1.061-1.06a.75.75 0 0 1 0-1.061ZM2.343 2.343a.75.75 0 0 1 1.061 0l1.06 1.061a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018l-1.06-1.06a.75.75 0 0 1 0-1.06Z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Workspace -->
+      <div class="workspace">
+        <!-- Activity Bar -->
+        <nav class="activity-bar" aria-label="Workspace Views">
+          <button
+            id="nav-explorer"
+            class="activity-btn active"
+            type="button"
+            title="Explorer (Ctrl+Shift+E)"
+            aria-label="Explorer"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+            </svg>
+          </button>
+          <button
+            id="nav-search"
+            class="activity-btn"
+            type="button"
+            title="Search Repo (Ctrl+Shift+F)"
+            aria-label="Search Repository"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+          </button>
+        </nav>
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar" aria-label="Sidebar">
+          <!-- Explorer View -->
+          <section id="panel-explorer" class="sidebar-panel active">
+            <div class="sidebar-header">
+              <span class="sidebar-title">EXPLORER</span>
+              <div class="sidebar-actions">
+                <button id="btn-expand-all" class="icon-btn sm" type="button" title="Expand All Folders" aria-label="Expand All">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="M8 2a.75.75 0 0 1 .53.22l4.25 4.25a.75.75 0 1 1-1.06 1.06L8 3.81 4.28 7.53a.75.75 0 0 1-1.06-1.06l4.25-4.25A.75.75 0 0 1 8 2Zm0 6a.75.75 0 0 1 .53.22l4.25 4.25a.75.75 0 1 1-1.06 1.06L8 9.81l-3.72 3.72a.75.75 0 0 1-1.06-1.06l4.25-4.25A.75.75 0 0 1 8 8Z"/>
+                  </svg>
+                </button>
+                <button id="btn-collapse-all" class="icon-btn sm" type="button" title="Collapse All Folders" aria-label="Collapse All">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="M3.22 4.28a.75.75 0 0 1 1.06 0L8 8l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 5.34a.75.75 0 0 1 0-1.06Zm0 5a.75.75 0 0 1 1.06 0L8 13l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 10.34a.75.75 0 0 1 0-1.06Z"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="sidebar-search">
+              <input
+                id="tree-filter"
+                type="search"
+                placeholder="Filter files by name..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <div id="file-tree" class="file-tree" role="tree" aria-label="Repository files">
+              <div class="empty-hint">Loading repository tree...</div>
+            </div>
+          </section>
+
+          <!-- Search View -->
+          <section id="panel-search" class="sidebar-panel">
+            <div class="sidebar-header">
+              <span class="sidebar-title">CODE SEARCH</span>
+              <span id="search-count" class="sidebar-count"></span>
+            </div>
+            <div class="search-controls">
+              <input
+                id="global-search-input"
+                type="search"
+                placeholder="Press Enter to search repo..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <div id="search-results" class="search-results">
+              <div class="empty-hint">Type a keyword and press Enter to search code via GitHub API proxy.</div>
+            </div>
+          </section>
+        </aside>
+
+        <!-- Sidebar Resize Handle -->
+        <div id="sidebar-resizer" class="resizer" role="separator" aria-orientation="vertical"></div>
+
+        <!-- Main Editor Pane -->
+        <main class="editor-area">
+          <!-- Tab Strip -->
+          <div id="tab-bar" class="tab-bar" role="tablist" aria-label="Open files"></div>
+
+          <!-- Breadcrumb & File Actions -->
+          <div class="editor-toolbar">
+            <div id="breadcrumbs" class="breadcrumbs" aria-label="File path"></div>
+            <div class="editor-actions">
+              <button id="btn-copy-code" class="action-btn" type="button" title="Copy File Content">Copy</button>
+              <button id="btn-copy-path" class="action-btn" type="button" title="Copy File Path">Path</button>
+              <button id="btn-word-wrap" class="action-btn" type="button" title="Toggle Word Wrap">Wrap</button>
+              <button id="btn-minimap" class="action-btn active" type="button" title="Toggle Minimap">Minimap</button>
+              <button id="btn-download" class="action-btn" type="button" title="Download File">Download</button>
+            </div>
+          </div>
+
+          <!-- Monaco Editor Mount -->
+          <div class="editor-stage">
+            <div id="monaco-container" class="monaco-container"></div>
+            <div id="welcome-screen" class="welcome-screen">
+              <div class="welcome-card">
+                <h2 id="welcome-repo">Code Mirror</h2>
+                <p id="welcome-commit" class="welcome-commit">Connecting to Cloudflare Edge proxy...</p>
+                <div class="welcome-stats">
+                  <div class="stat">
+                    <span id="stat-files" class="stat-value">-</span>
+                    <span class="stat-label">Files</span>
+                  </div>
+                  <div class="stat">
+                    <span id="stat-size" class="stat-value">-</span>
+                    <span class="stat-label">Repo Size</span>
+                  </div>
+                  <div class="stat">
+                    <span id="stat-mode" class="stat-value">Live</span>
+                    <span class="stat-label">Edge Proxy</span>
+                  </div>
+                </div>
+                <div class="welcome-shortcuts">
+                  <div><kbd>Ctrl</kbd> + <kbd>K</kbd> Switch GitHub repository</div>
+                  <div><kbd>Ctrl</kbd> + <kbd>P</kbd> Quick Open file</div>
+                  <div><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> Search across repo</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <!-- Status Bar -->
+      <footer class="statusbar" role="contentinfo">
+        <div class="status-left">
+          <span id="status-branch" class="status-item">...</span>
+          <span id="status-commit-msg" class="status-item status-truncate"></span>
+        </div>
+        <div class="status-right">
+          <span id="status-cursor" class="status-item">Ln 1, Col 1</span>
+          <span id="status-lines" class="status-item"></span>
+          <span id="status-size" class="status-item"></span>
+          <span id="status-lang" class="status-item">Plain Text</span>
+          <span class="status-item status-readonly">Edge Proxy · Read-Only</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Repo Switcher Modal (Ctrl+K) -->
+    <div id="repo-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Switch Repository">
+      <div class="modal-box">
+        <input
+          id="repo-search-input"
+          class="modal-input"
+          type="text"
+          placeholder="Filter repositories or type owner/repo and press Enter..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <ul id="repo-list" class="modal-list" role="listbox"></ul>
+      </div>
+    </div>
+
+    <!-- Quick Open File Modal (Ctrl+P) -->
+    <div id="quick-open-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick Open File">
+      <div class="modal-box">
+        <input
+          id="quick-open-input"
+          class="modal-input"
+          type="text"
+          placeholder="Type a file path to open..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <ul id="quick-open-list" class="modal-list" role="listbox"></ul>
+      </div>
+    </div>
+
+    <!-- Optional PIN Modal -->
+    <div id="pin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Enter Access PIN">
+      <form id="pin-form" class="modal-box pin-box">
+        <h3>Access PIN Required</h3>
+        <p>Enter the PIN configured in Cloudflare Pages to browse repositories.</p>
+        <input id="pin-input" class="pin-input" type="password" placeholder="Enter PIN..." autocomplete="off" required />
+        <button type="submit" class="pin-submit">Unlock</button>
+      </form>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
