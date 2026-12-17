@@ -3,11 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Code Mirror — Self-Hosted Monaco GitHub Browser</title>
-    <meta
-      name="description"
-      content="Self-hosted Monaco Editor IDE proxied through Cloudflare Pages Functions for fast, multi-repository code browsing."
-    />
+    <title>Work Portal</title>
+    <meta name="description" content="Private workspace portal." />
     <link
       rel="icon"
       type="image/svg+xml"
@@ -15,7 +12,7 @@
     />
   </head>
   <body>
-    <div id="app" class="ide-shell">
+    <div id="app" class="ide-shell hidden">
       <!-- Top Title Bar -->
       <header class="titlebar" role="banner">
         <div class="titlebar-left">
@@ -59,6 +56,17 @@
         </div>
 
         <div class="titlebar-right">
+          <button
+            id="btn-lock"
+            class="icon-btn hidden"
+            type="button"
+            title="Lock Workspace"
+            aria-label="Lock Workspace"
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M4 4a4 4 0 0 1 8 0v2h.25c.966 0 1.75.784 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.784 2.784 6 3.75 6H4Zm8.25 3.5h-8.5a.25.25 0 0 0-.25.25v5.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25v-5.5a.25.25 0 0 0-.25-.25ZM10.5 6V4a2.5 2.5 0 1 0-5 0v2Z"/>
+            </svg>
+          </button>
           <button
             id="btn-refresh"
             class="icon-btn"
@@ -266,13 +274,13 @@
       </div>
     </div>
 
-    <!-- Optional PIN Modal -->
-    <div id="pin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Enter Access PIN">
+    <!-- Full-Screen Opaque Access Code Gate -->
+    <div id="pin-modal" class="modal-backdrop pin-backdrop hidden" role="dialog" aria-modal="true" aria-label="Workspace Access">
       <form id="pin-form" class="modal-box pin-box">
-        <h3>Access PIN Required</h3>
-        <p>Enter the PIN configured in Cloudflare Pages to browse repositories.</p>
-        <input id="pin-input" class="pin-input" type="password" placeholder="Enter PIN..." autocomplete="off" required />
-        <button type="submit" class="pin-submit">Unlock</button>
+        <h3>Workspace Access</h3>
+        <p>Enter your access code to continue.</p>
+        <input id="pin-input" class="pin-input" type="password" placeholder="Access code..." autocomplete="off" required />
+        <button type="submit" class="pin-submit">Continue</button>
       </form>
     </div>
 

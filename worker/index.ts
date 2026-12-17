@@ -116,6 +116,15 @@ function buildTree(files: FileEntry[]): TreeNode[] {
 async function handleConfig(request: Request, env: Env): Promise<Response> {
   const pinRequired = Boolean((env.ACCESS_PIN || '').trim());
   const authenticated = checkPin(request, env);
+  if (pinRequired && !authenticated) {
+    return jsonResponse({
+      defaultOwner: '',
+      defaultRepo: '',
+      hasToken: false,
+      pinRequired: true,
+      authenticated: false,
+    });
+  }
   return jsonResponse({
     defaultOwner: getDefaultOwner(env),
     defaultRepo: getDefaultRepo(env),

@@ -923,6 +923,12 @@ select {
 }
 
 /* PIN Modal */
+.pin-backdrop {
+  background: var(--bg-canvas);
+  align-items: center;
+  padding-top: 0;
+}
+
 .pin-box {
   max-width: 360px;
   padding: 22px;

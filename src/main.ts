@@ -12,6 +12,7 @@ import type {
 } from './types';
 
 // DOM Elements
+const appEl = document.getElementById('app')!;
 const activeRepoLabel = document.getElementById('active-repo-label')!;
 const btnRepoSwitcher = document.getElementById('btn-repo-switcher')!;
 const branchSelect = document.getElementById('branch-select') as HTMLSelectElement;
@@ -60,6 +61,7 @@ const toastEl = document.getElementById('toast')!;
 
 const btnToggleSidebar = document.getElementById('btn-toggle-sidebar')!;
 const btnQuickOpen = document.getElementById('btn-quick-open')!;
+const btnLock = document.getElementById('btn-lock')!;
 const btnRefresh = document.getElementById('btn-refresh')!;
 const btnTheme = document.getElementById('btn-theme')!;
 const btnExpandAll = document.getElementById('btn-expand-all')!;
@@ -990,7 +992,19 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// PIN Unlock Flow
+// PIN Unlock & Instant Lock Flow
+btnLock.addEventListener('click', () => {
+  sessionStorage.removeItem('code-mirror-pin');
+  resetWorkspaceModels();
+  repos = [];
+  appEl.classList.add('hidden');
+  document.title = 'Work Portal';
+  history.replaceState(null, '', window.location.pathname);
+  pinInput.value = '';
+  pinModal.classList.remove('hidden');
+  pinInput.focus();
+});
+
 pinForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const pin = pinInput.value.trim();
@@ -1003,7 +1017,7 @@ pinForm.addEventListener('submit', async (e) => {
     await bootWorkspace(data);
   } else {
     sessionStorage.removeItem('code-mirror-pin');
-    showToast('Invalid PIN');
+    showToast('Invalid access code');
     pinInput.select();
   }
 });
@@ -1011,6 +1025,10 @@ pinForm.addEventListener('submit', async (e) => {
 // Bootstrap
 async function bootWorkspace(cfg: ViewerConfig) {
   config = cfg;
+  appEl.classList.remove('hidden');
+  btnLock.classList.toggle('hidden', !cfg.pinRequired);
+  editor.layout();
+
   await loadRepos();
 
   const hash = parseUrlHash();
@@ -1027,6 +1045,7 @@ async function init() {
     const cfg = (await res.json()) as ViewerConfig;
 
     if (cfg.pinRequired && !cfg.authenticated) {
+      appEl.classList.add('hidden');
       pinModal.classList.remove('hidden');
       pinInput.focus();
       return;
@@ -1034,7 +1053,8 @@ async function init() {
 
     await bootWorkspace(cfg);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Failed to connect to Cloudflare Pages Functions API';
+    appEl.classList.remove('hidden');
+    const msg = err instanceof Error ? err.message : 'Failed to connect to Cloudflare Edge API';
     welcomeCommitEl.textContent = msg;
     fileTreeEl.innerHTML = `<div class="empty-hint">${escapeHtml(msg)}</div>`;
   }
