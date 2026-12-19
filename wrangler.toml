@@ -1,4 +1,4 @@
-name = "code-mirror"
+name = "workspace"
 main = "worker/index.ts"
 compatibility_date = "2025-02-01"
 
