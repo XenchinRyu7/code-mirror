@@ -37,7 +37,8 @@
           </button>
 
           <select id="branch-select" class="branch-select" aria-label="Select Branch" title="Switch Branch"></select>
-          <span id="commit-badge" class="meta-pill mono" title="Latest commit SHA">...</span>
+          <button id="commit-badge" class="meta-pill meta-pill-btn mono" type="button" title="Browse Commits & Diffs (Ctrl+Shift+G)">...</button>
+          <button id="btn-reset-ref" class="meta-pill meta-pill-warn hidden" type="button" title="Return to latest commit on branch">Pinned · Back to HEAD</button>
         </div>
 
         <div class="titlebar-center">
@@ -120,6 +121,19 @@
               <line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
           </button>
+          <button
+            id="nav-commits"
+            class="activity-btn"
+            type="button"
+            title="Commits & Diffs (Ctrl+Shift+G)"
+            aria-label="Commits and Diffs"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <line x1="3" y1="12" x2="9" y2="12"/>
+              <line x1="15" y1="12" x2="21" y2="12"/>
+            </svg>
+          </button>
         </nav>
 
         <!-- Sidebar -->
@@ -174,6 +188,30 @@
               <div class="empty-hint">Type a keyword and press Enter to search code via GitHub API proxy.</div>
             </div>
           </section>
+
+          <!-- Commits & Diffs View -->
+          <section id="panel-commits" class="sidebar-panel">
+            <div class="sidebar-header">
+              <span class="sidebar-title">COMMITS &amp; DIFFS</span>
+              <span id="commits-count" class="sidebar-count"></span>
+            </div>
+            <div id="commits-list" class="commits-list">
+              <div class="empty-hint">Select a repository to view commit history.</div>
+            </div>
+            <div id="commit-detail-pane" class="commit-detail-pane hidden">
+              <div class="commit-detail-header">
+                <div class="commit-detail-meta">
+                  <span id="commit-detail-sha" class="mono"></span>
+                  <span id="commit-detail-stats" class="commit-stats"></span>
+                </div>
+                <button id="btn-browse-commit-tree" class="action-btn" type="button" title="Browse full repository files at this commit">
+                  Browse Tree
+                </button>
+              </div>
+              <div id="commit-detail-msg" class="commit-detail-msg"></div>
+              <div id="commit-files-list" class="commit-files-list"></div>
+            </div>
+          </section>
         </aside>
 
         <!-- Sidebar Resize Handle -->
@@ -188,6 +226,8 @@
           <div class="editor-toolbar">
             <div id="breadcrumbs" class="breadcrumbs" aria-label="File path"></div>
             <div class="editor-actions">
+              <button id="btn-diff-mode" class="action-btn hidden" type="button" title="Toggle Side-by-Side / Inline Diff">Split</button>
+              <button id="btn-close-diff" class="action-btn hidden" type="button" title="Exit Diff View">Close Diff</button>
               <button id="btn-copy-code" class="action-btn" type="button" title="Copy File Content">Copy</button>
               <button id="btn-copy-path" class="action-btn" type="button" title="Copy File Path">Path</button>
               <button id="btn-word-wrap" class="action-btn" type="button" title="Toggle Word Wrap">Wrap</button>
@@ -196,9 +236,10 @@
             </div>
           </div>
 
-          <!-- Monaco Editor Mount -->
+          <!-- Monaco Editor & Diff Editor Mount -->
           <div class="editor-stage">
             <div id="monaco-container" class="monaco-container"></div>
+            <div id="monaco-diff-container" class="monaco-container hidden"></div>
             <div id="welcome-screen" class="welcome-screen">
               <div class="welcome-card">
                 <h2 id="welcome-repo">Code Mirror</h2>

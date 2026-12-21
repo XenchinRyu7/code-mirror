@@ -68,3 +68,35 @@ export interface SearchResultItem {
     matches: Array<{ text: string; indices: [number, number] }>;
   }>;
 }
+
+export interface CommitSummary {
+  sha: string;
+  shortSha: string;
+  message: string;
+  fullMessage: string;
+  author: string;
+  date: string;
+  parentSha: string;
+}
+
+export interface CommitChangedFile {
+  filename: string;
+  previousFilename: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  changes: number;
+  language: string;
+  binary: boolean;
+}
+
+export interface CommitDetail extends CommitSummary {
+  parentShortSha: string;
+  stats: {
+    additions: number;
+    deletions: number;
+    total: number;
+  };
+  files: CommitChangedFile[];
+}
+

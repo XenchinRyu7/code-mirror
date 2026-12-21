@@ -2,6 +2,9 @@ import './styles.css';
 import { monaco } from './monaco';
 import type {
   BranchSummary,
+  CommitChangedFile,
+  CommitDetail,
+  CommitSummary,
   FileEntry,
   RepoSummary,
   SearchResultItem,
@@ -17,6 +20,7 @@ const activeRepoLabel = document.getElementById('active-repo-label')!;
 const btnRepoSwitcher = document.getElementById('btn-repo-switcher')!;
 const branchSelect = document.getElementById('branch-select') as HTMLSelectElement;
 const commitBadgeEl = document.getElementById('commit-badge')!;
+const btnResetRef = document.getElementById('btn-reset-ref')!;
 const sidebarEl = document.getElementById('sidebar')!;
 const resizerEl = document.getElementById('sidebar-resizer')!;
 const fileTreeEl = document.getElementById('file-tree')!;
@@ -24,6 +28,7 @@ const treeFilterInput = document.getElementById('tree-filter') as HTMLInputEleme
 const tabBarEl = document.getElementById('tab-bar')!;
 const breadcrumbsEl = document.getElementById('breadcrumbs')!;
 const monacoContainer = document.getElementById('monaco-container')!;
+const monacoDiffContainer = document.getElementById('monaco-diff-container')!;
 const welcomeScreen = document.getElementById('welcome-screen')!;
 const welcomeRepoEl = document.getElementById('welcome-repo')!;
 const welcomeCommitEl = document.getElementById('welcome-commit')!;
@@ -39,11 +44,22 @@ const statusLangEl = document.getElementById('status-lang')!;
 
 const navExplorerBtn = document.getElementById('nav-explorer')!;
 const navSearchBtn = document.getElementById('nav-search')!;
+const navCommitsBtn = document.getElementById('nav-commits')!;
 const panelExplorerEl = document.getElementById('panel-explorer')!;
 const panelSearchEl = document.getElementById('panel-search')!;
+const panelCommitsEl = document.getElementById('panel-commits')!;
 const globalSearchInput = document.getElementById('global-search-input') as HTMLInputElement;
 const searchResultsEl = document.getElementById('search-results')!;
 const searchCountEl = document.getElementById('search-count')!;
+
+const commitsCountEl = document.getElementById('commits-count')!;
+const commitsListEl = document.getElementById('commits-list')!;
+const commitDetailPane = document.getElementById('commit-detail-pane')!;
+const commitDetailSha = document.getElementById('commit-detail-sha')!;
+const commitDetailStats = document.getElementById('commit-detail-stats')!;
+const commitDetailMsg = document.getElementById('commit-detail-msg')!;
+const commitFilesList = document.getElementById('commit-files-list')!;
+const btnBrowseCommitTree = document.getElementById('btn-browse-commit-tree')!;
 
 const repoModal = document.getElementById('repo-modal')!;
 const repoSearchInput = document.getElementById('repo-search-input') as HTMLInputElement;
@@ -66,6 +82,8 @@ const btnRefresh = document.getElementById('btn-refresh')!;
 const btnTheme = document.getElementById('btn-theme')!;
 const btnExpandAll = document.getElementById('btn-expand-all')!;
 const btnCollapseAll = document.getElementById('btn-collapse-all')!;
+const btnDiffMode = document.getElementById('btn-diff-mode')!;
+const btnCloseDiff = document.getElementById('btn-close-diff')!;
 const btnCopyCode = document.getElementById('btn-copy-code')!;
 const btnCopyPath = document.getElementById('btn-copy-path')!;
 const btnWordWrap = document.getElementById('btn-word-wrap')!;
@@ -77,6 +95,7 @@ let config: ViewerConfig | null = null;
 let repos: RepoSummary[] = [];
 let activeOwner = 'XenchinRyu7';
 let activeRepo = 'nusamart';
+let activeBranch = 'main';
 let activeRef = 'main';
 let activeMeta: TreeMeta | null = null;
 let treeNodes: TreeNode[] = [];
@@ -87,6 +106,17 @@ const modelCache = new Map<string, monaco.editor.ITextModel>();
 const expandedDirs = new Set<string>();
 let openTabs: string[] = [];
 let activePath: string | null = null;
+
+// Commits & Diff State
+let commitsCache: CommitSummary[] = [];
+let commitsPage = 1;
+let commitsHasMore = false;
+let commitsLoadedForKey = '';
+let selectedCommitDetail: CommitDetail | null = null;
+let activeDiffFile: string | null = null;
+let diffSideBySide = true;
+let diffOriginalModel: monaco.editor.ITextModel | null = null;
+let diffModifiedModel: monaco.editor.ITextModel | null = null;
 
 let repoSelectedIndex = 0;
 let filteredRepos: RepoSummary[] = [];
@@ -115,6 +145,21 @@ const editor = monaco.editor.create(monacoContainer, {
   guides: { indentation: true, bracketPairs: true },
   padding: { top: 12, bottom: 24 },
   wordWrap: 'off',
+});
+
+const diffEditor = monaco.editor.createDiffEditor(monacoDiffContainer, {
+  theme: 'mirror-dark',
+  readOnly: true,
+  originalEditable: false,
+  automaticLayout: true,
+  renderSideBySide: true,
+  ignoreTrimWhitespace: false,
+  fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  fontSize: 13.5,
+  lineHeight: 21,
+  scrollBeyondLastLine: false,
+  minimap: { enabled: true },
+  padding: { top: 12, bottom: 24 },
 });
 
 editor.onDidChangeCursorPosition((e) => {
@@ -224,7 +269,29 @@ async function loadRepos(nocache = false) {
   repos = data.repos || [];
 }
 
+function disposeDiffModels() {
+  diffEditor.setModel(null);
+  diffOriginalModel?.dispose();
+  diffModifiedModel?.dispose();
+  diffOriginalModel = null;
+  diffModifiedModel = null;
+}
+
+function exitDiffMode(showFallbackWelcome = false) {
+  activeDiffFile = null;
+  disposeDiffModels();
+  monacoDiffContainer.classList.add('hidden');
+  monacoContainer.classList.remove('hidden');
+  btnDiffMode.classList.add('hidden');
+  btnCloseDiff.classList.add('hidden');
+  if (showFallbackWelcome && !activePath) {
+    welcomeScreen.classList.remove('hidden');
+  }
+  renderCommitFiles();
+}
+
 function resetWorkspaceModels() {
+  exitDiffMode();
   for (const model of modelCache.values()) {
     model.dispose();
   }
@@ -238,6 +305,18 @@ function resetWorkspaceModels() {
   searchResultsEl.innerHTML =
     '<div class="empty-hint">Type a keyword and press Enter to search code via GitHub API proxy.</div>';
   searchCountEl.textContent = '';
+}
+
+function resetCommitsPanel() {
+  commitsCache = [];
+  commitsPage = 1;
+  commitsHasMore = false;
+  commitsLoadedForKey = '';
+  selectedCommitDetail = null;
+  activeDiffFile = null;
+  commitsCountEl.textContent = '';
+  commitsListEl.innerHTML = '<div class="empty-hint">Loading commits...</div>';
+  commitDetailPane.classList.add('hidden');
 }
 
 async function loadRepository(
@@ -258,6 +337,7 @@ async function loadRepository(
   welcomeCommitEl.textContent = 'Fetching branches & file tree via Cloudflare Edge...';
 
   resetWorkspaceModels();
+  resetCommitsPanel();
 
   try {
     const branchUrl = `/api/branches?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}${
@@ -274,17 +354,16 @@ async function loadRepository(
     };
 
     const branches = branchData.branches || [];
-    activeRef =
-      preferredRef && branches.some((b) => b.name === preferredRef)
-        ? preferredRef
-        : branchData.defaultBranch || branches[0]?.name || 'main';
+    const matchedBranch = preferredRef && branches.some((b) => b.name === preferredRef);
+    activeBranch = matchedBranch ? preferredRef! : branchData.defaultBranch || branches[0]?.name || 'main';
+    activeRef = preferredRef || activeBranch;
 
     branchSelect.innerHTML = '';
     for (const b of branches) {
       const opt = document.createElement('option');
       opt.value = b.name;
       opt.textContent = b.name;
-      if (b.name === activeRef) opt.selected = true;
+      if (b.name === activeBranch) opt.selected = true;
       branchSelect.appendChild(opt);
     }
 
@@ -299,6 +378,9 @@ async function loadRepository(
 
 async function loadTree(ref: string, preferredFile?: string, preferredLine?: number, nocache = false) {
   activeRef = ref;
+  const isPinnedCommit = activeRef !== activeBranch;
+  btnResetRef.classList.toggle('hidden', !isPinnedCommit);
+
   resetWorkspaceModels();
   fileTreeEl.innerHTML = '<div class="empty-hint">Loading file tree...</div>';
 
@@ -323,17 +405,21 @@ async function loadTree(ref: string, preferredFile?: string, preferredLine?: num
   }
 
   commitBadgeEl.textContent = activeMeta.commitSha;
-  commitBadgeEl.title = `${activeMeta.commitFullSha}\n${activeMeta.commitMessage}\nby ${activeMeta.commitAuthor}`;
-  statusBranchEl.textContent = `${activeOwner}/${activeRepo} (${activeRef} @ ${activeMeta.commitSha})`;
+  commitBadgeEl.title = `${activeMeta.commitFullSha}\n${activeMeta.commitMessage}\nby ${activeMeta.commitAuthor}\n(Click to view commits & diffs)`;
+  statusBranchEl.textContent = `${activeOwner}/${activeRepo} (${isPinnedCommit ? activeMeta.commitSha : activeBranch} @ ${activeMeta.commitSha})`;
   statusCommitMsgEl.textContent = activeMeta.commitMessage;
 
   welcomeRepoEl.textContent = `${activeOwner}/${activeRepo}`;
-  welcomeCommitEl.textContent = `${activeRef} @ ${activeMeta.commitSha} — ${activeMeta.commitMessage || 'Live from GitHub'}`;
+  welcomeCommitEl.textContent = `${isPinnedCommit ? activeMeta.commitSha : activeBranch} @ ${activeMeta.commitSha} — ${activeMeta.commitMessage || 'Live from GitHub'}`;
   statFilesEl.textContent = activeMeta.totalFiles.toLocaleString();
   statSizeEl.textContent = formatBytes(activeMeta.totalBytes);
 
   renderTree();
   updateUrlHash(null);
+
+  if (panelCommitsEl.classList.contains('active')) {
+    void loadCommits(1, false, nocache);
+  }
 
   if (preferredFile && fileByPath.has(preferredFile)) {
     await openFile(preferredFile, preferredLine);
@@ -348,27 +434,31 @@ async function loadTree(ref: string, preferredFile?: string, preferredLine?: num
 }
 
 // File Fetching & Monaco
-async function fetchFileContent(file: FileEntry, nocache = false): Promise<string> {
-  const key = `${activeOwner}/${activeRepo}@${activeRef}:${file.path}`;
+async function fetchRawFileAtRef(filePath: string, ref: string, nocache = false): Promise<string> {
+  const key = `${activeOwner}/${activeRepo}@${ref}:${filePath}`;
   if (!nocache && contentCache.has(key)) {
     return contentCache.get(key)!;
   }
 
   const url = `/api/file?owner=${encodeURIComponent(activeOwner)}&repo=${encodeURIComponent(
     activeRepo
-  )}&ref=${encodeURIComponent(activeRef)}&path=${encodeURIComponent(file.path)}${
+  )}&ref=${encodeURIComponent(ref)}&path=${encodeURIComponent(filePath)}${
     nocache ? '&nocache=1' : ''
   }`;
 
   const res = await apiFetch(url);
   if (!res.ok) {
     const errBody = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errBody.error || `Failed to load ${file.path} (HTTP ${res.status})`);
+    throw new Error(errBody.error || `Failed to load ${filePath} (HTTP ${res.status})`);
   }
 
   const text = await res.text();
   contentCache.set(key, text);
   return text;
+}
+
+async function fetchFileContent(file: FileEntry, nocache = false): Promise<string> {
+  return fetchRawFileAtRef(file.path, activeRef, nocache);
 }
 
 async function openFile(filePath: string, targetLine?: number) {
@@ -378,6 +468,8 @@ async function openFile(filePath: string, targetLine?: number) {
     showToast(`Binary file cannot be previewed: ${file.name}`);
     return;
   }
+
+  exitDiffMode();
 
   const parts = filePath.split('/');
   let acc = '';
@@ -405,7 +497,7 @@ async function openFile(filePath: string, targetLine?: number) {
     if (!model) {
       const content = await fetchFileContent(file);
       const uri = monaco.Uri.parse(
-        `inmemory://${encodeURIComponent(activeOwner)}/${encodeURIComponent(activeRepo)}/${encodeURI(file.path)}`
+        `inmemory://${encodeURIComponent(activeOwner)}/${encodeURIComponent(activeRepo)}/${encodeURIComponent(activeRef)}/${encodeURI(file.path)}`
       );
       model = monaco.editor.createModel(content, file.language, uri);
       modelCache.set(file.path, model);
@@ -413,6 +505,7 @@ async function openFile(filePath: string, targetLine?: number) {
 
     if (activePath !== filePath) return;
     editor.setModel(model);
+    editor.layout();
     statusLinesEl.textContent = `${model.getLineCount().toLocaleString()} lines`;
 
     if (targetLine && targetLine > 0) {
@@ -681,22 +774,311 @@ globalSearchInput.addEventListener('keydown', (e) => {
   }
 });
 
+// Commits History & Git Diff
+function formatShortDate(iso: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function getDiffStatusMeta(status: string): { letter: string; cls: string; label: string } {
+  switch (status) {
+    case 'added':
+      return { letter: 'A', cls: 'diff-status-added', label: 'ADDED' };
+    case 'removed':
+      return { letter: 'D', cls: 'diff-status-removed', label: 'REMOVED' };
+    case 'renamed':
+      return { letter: 'R', cls: 'diff-status-renamed', label: 'RENAMED' };
+    default:
+      return { letter: 'M', cls: 'diff-status-modified', label: 'MODIFIED' };
+  }
+}
+
+async function loadCommits(page = 1, append = false, nocache = false) {
+  const key = `${activeOwner}/${activeRepo}@${activeBranch}`;
+  if (!append && !nocache && commitsLoadedForKey === key && commitsCache.length > 0) {
+    renderCommitsList();
+    return;
+  }
+
+  if (!append) {
+    commitsListEl.innerHTML = '<div class="empty-hint">Loading commits...</div>';
+  }
+
+  try {
+    const url = `/api/commits?owner=${encodeURIComponent(activeOwner)}&repo=${encodeURIComponent(
+      activeRepo
+    )}&ref=${encodeURIComponent(activeBranch)}&page=${page}${nocache ? '&nocache=1' : ''}`;
+    const res = await apiFetch(url);
+    const data = (await res.json()) as {
+      commits?: CommitSummary[];
+      hasMore?: boolean;
+      error?: string;
+    };
+    if (!res.ok) throw new Error(data.error || `Failed to load commits (HTTP ${res.status})`);
+
+    const incoming = data.commits || [];
+    commitsCache = append ? [...commitsCache, ...incoming] : incoming;
+    commitsPage = page;
+    commitsHasMore = Boolean(data.hasMore);
+    commitsLoadedForKey = key;
+    commitsCountEl.textContent = `${commitsCache.length}${commitsHasMore ? '+' : ''}`;
+    renderCommitsList();
+  } catch (err) {
+    commitsListEl.innerHTML = `<div class="empty-hint">${escapeHtml(
+      err instanceof Error ? err.message : 'Failed to load commits'
+    )}</div>`;
+  }
+}
+
+function renderCommitsList() {
+  if (commitsCache.length === 0) {
+    commitsListEl.innerHTML = '<div class="empty-hint">No commits found.</div>';
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const c of commitsCache) {
+    const row = document.createElement('div');
+    row.className = `commit-row${selectedCommitDetail?.sha === c.sha ? ' active' : ''}`;
+    row.title = c.fullMessage;
+
+    const top = document.createElement('div');
+    top.className = 'commit-row-top';
+
+    const shaEl = document.createElement('span');
+    shaEl.className = 'commit-sha';
+    shaEl.textContent = c.shortSha;
+
+    const dateEl = document.createElement('span');
+    dateEl.className = 'commit-date';
+    dateEl.textContent = formatShortDate(c.date);
+
+    top.append(shaEl, dateEl);
+
+    const msgEl = document.createElement('div');
+    msgEl.className = 'commit-msg';
+    msgEl.textContent = c.message;
+
+    const authorEl = document.createElement('div');
+    authorEl.className = 'commit-author';
+    authorEl.textContent = c.author;
+
+    row.append(top, msgEl, authorEl);
+    row.addEventListener('click', () => void selectCommit(c.sha));
+    frag.appendChild(row);
+  }
+
+  if (commitsHasMore) {
+    const moreBtn = document.createElement('button');
+    moreBtn.className = 'load-more-btn';
+    moreBtn.type = 'button';
+    moreBtn.textContent = 'Load more commits...';
+    moreBtn.addEventListener('click', () => void loadCommits(commitsPage + 1, true));
+    frag.appendChild(moreBtn);
+  }
+
+  commitsListEl.innerHTML = '';
+  commitsListEl.appendChild(frag);
+}
+
+async function selectCommit(sha: string) {
+  commitDetailPane.classList.remove('hidden');
+  commitDetailSha.textContent = sha.slice(0, 7);
+  commitDetailStats.innerHTML = '';
+  commitDetailMsg.textContent = 'Loading changed files...';
+  commitFilesList.innerHTML = '<div class="empty-hint">Fetching diff list...</div>';
+
+  try {
+    const url = `/api/commit?owner=${encodeURIComponent(activeOwner)}&repo=${encodeURIComponent(
+      activeRepo
+    )}&sha=${encodeURIComponent(sha)}`;
+    const res = await apiFetch(url);
+    const data = (await res.json()) as { commit?: CommitDetail; error?: string };
+    if (!res.ok || !data.commit) {
+      throw new Error(data.error || `Failed to load commit (HTTP ${res.status})`);
+    }
+
+    selectedCommitDetail = data.commit;
+    renderCommitsList();
+
+    commitDetailSha.textContent = selectedCommitDetail.shortSha;
+    commitDetailStats.innerHTML = `<span class="stat-add">+${selectedCommitDetail.stats.additions}</span><span class="stat-del">-${selectedCommitDetail.stats.deletions}</span><span>(${selectedCommitDetail.files.length})</span>`;
+    commitDetailMsg.textContent = selectedCommitDetail.message;
+    commitDetailMsg.title = selectedCommitDetail.fullMessage;
+
+    renderCommitFiles();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to load commit details';
+    commitFilesList.innerHTML = `<div class="empty-hint">${escapeHtml(msg)}</div>`;
+    showToast(msg);
+  }
+}
+
+function renderCommitFiles() {
+  if (!selectedCommitDetail) return;
+  const files = selectedCommitDetail.files;
+  if (files.length === 0) {
+    commitFilesList.innerHTML = '<div class="empty-hint">No file changes in this commit.</div>';
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const f of files) {
+    const row = document.createElement('div');
+    row.className = `commit-file-row${activeDiffFile === f.filename ? ' active' : ''}`;
+    row.title = f.previousFilename ? `${f.previousFilename} → ${f.filename}` : f.filename;
+
+    const statusMeta = getDiffStatusMeta(f.status);
+    const badge = document.createElement('span');
+    badge.className = `diff-status ${statusMeta.cls}`;
+    badge.textContent = statusMeta.letter;
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'commit-file-name';
+    nameEl.textContent = f.filename;
+
+    const stats = document.createElement('span');
+    stats.className = 'commit-stats';
+    stats.innerHTML = `<span class="stat-add">+${f.additions}</span><span class="stat-del">-${f.deletions}</span>`;
+
+    row.append(badge, nameEl, stats);
+    row.addEventListener('click', () => {
+      if (selectedCommitDetail) {
+        void openCommitFileDiff(selectedCommitDetail, f);
+      }
+    });
+    frag.appendChild(row);
+  }
+
+  commitFilesList.innerHTML = '';
+  commitFilesList.appendChild(frag);
+}
+
+async function openCommitFileDiff(commit: CommitDetail, file: CommitChangedFile) {
+  if (file.binary) {
+    showToast(`Binary file cannot be diffed: ${file.filename}`);
+    return;
+  }
+
+  activeDiffFile = file.filename;
+  renderCommitFiles();
+
+  welcomeScreen.classList.add('hidden');
+  monacoContainer.classList.add('hidden');
+  monacoDiffContainer.classList.remove('hidden');
+  btnDiffMode.classList.remove('hidden');
+  btnCloseDiff.classList.remove('hidden');
+  btnDiffMode.textContent = diffSideBySide ? 'Inline' : 'Split';
+
+  const statusMeta = getDiffStatusMeta(file.status);
+  const baseLabel = commit.parentShortSha || 'empty';
+  breadcrumbsEl.innerHTML =
+    `<span class="mono">${escapeHtml(baseLabel)} → ${escapeHtml(commit.shortSha)}</span>` +
+    `<span class="crumb-sep">·</span>` +
+    `<span class="crumb-current">${escapeHtml(file.filename)}</span>` +
+    `<span class="crumb-sep">·</span>` +
+    `<span class="stat-add">+${file.additions}</span> <span class="stat-del">-${file.deletions}</span>`;
+
+  statusLangEl.textContent = `${file.language.toUpperCase()} · ${statusMeta.label}`;
+  statusLinesEl.textContent = 'Loading diff...';
+  statusSizeEl.textContent = `${file.changes} changes`;
+
+  try {
+    const beforePath = file.previousFilename || file.filename;
+    const [beforeContent, afterContent] = await Promise.all([
+      file.status === 'added' || !commit.parentSha
+        ? Promise.resolve('')
+        : fetchRawFileAtRef(beforePath, commit.parentSha).catch(() => ''),
+      file.status === 'removed'
+        ? Promise.resolve('')
+        : fetchRawFileAtRef(file.filename, commit.sha).catch(() => ''),
+    ]);
+
+    if (activeDiffFile !== file.filename) return;
+
+    disposeDiffModels();
+    const stamp = Date.now();
+    diffOriginalModel = monaco.editor.createModel(
+      beforeContent,
+      file.language,
+      monaco.Uri.parse(`inmemory://diff-before/${stamp}/${encodeURI(beforePath)}`)
+    );
+    diffModifiedModel = monaco.editor.createModel(
+      afterContent,
+      file.language,
+      monaco.Uri.parse(`inmemory://diff-after/${stamp}/${encodeURI(file.filename)}`)
+    );
+
+    diffEditor.setModel({
+      original: diffOriginalModel,
+      modified: diffModifiedModel,
+    });
+    diffEditor.updateOptions({ renderSideBySide: diffSideBySide });
+    diffEditor.layout();
+    statusLinesEl.textContent = `+${file.additions} / -${file.deletions}`;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to load diff';
+    showToast(msg);
+    statusLinesEl.textContent = 'Diff error';
+  }
+}
+
 // Sidebar Switching & Resizer
-function switchSidebarPanel(panel: 'explorer' | 'search') {
+function switchSidebarPanel(panel: 'explorer' | 'search' | 'commits') {
   sidebarEl.classList.remove('collapsed');
   navExplorerBtn.classList.toggle('active', panel === 'explorer');
   navSearchBtn.classList.toggle('active', panel === 'search');
+  navCommitsBtn.classList.toggle('active', panel === 'commits');
   panelExplorerEl.classList.toggle('active', panel === 'explorer');
   panelSearchEl.classList.toggle('active', panel === 'search');
+  panelCommitsEl.classList.toggle('active', panel === 'commits');
   if (panel === 'search') {
     globalSearchInput.focus();
     globalSearchInput.select();
+  } else if (panel === 'commits') {
+    void loadCommits(1, false);
   }
 }
 
 navExplorerBtn.addEventListener('click', () => switchSidebarPanel('explorer'));
 navSearchBtn.addEventListener('click', () => switchSidebarPanel('search'));
+navCommitsBtn.addEventListener('click', () => switchSidebarPanel('commits'));
+commitBadgeEl.addEventListener('click', () => switchSidebarPanel('commits'));
 btnToggleSidebar.addEventListener('click', () => sidebarEl.classList.toggle('collapsed'));
+
+btnResetRef.addEventListener('click', () => {
+  void loadTree(activeBranch);
+});
+
+btnBrowseCommitTree.addEventListener('click', () => {
+  if (!selectedCommitDetail) return;
+  const sha = selectedCommitDetail.sha;
+  showToast(`Browsing repository at commit ${selectedCommitDetail.shortSha}`);
+  switchSidebarPanel('explorer');
+  void loadTree(sha);
+});
+
+btnDiffMode.addEventListener('click', () => {
+  diffSideBySide = !diffSideBySide;
+  diffEditor.updateOptions({ renderSideBySide: diffSideBySide });
+  btnDiffMode.textContent = diffSideBySide ? 'Inline' : 'Split';
+});
+
+btnCloseDiff.addEventListener('click', () => {
+  exitDiffMode(true);
+  if (activePath) {
+    const f = fileByPath.get(activePath);
+    if (f) {
+      renderBreadcrumbs(f);
+      statusLangEl.textContent = f.language.toUpperCase();
+      statusSizeEl.textContent = formatBytes(f.size);
+    }
+  } else {
+    breadcrumbsEl.innerHTML = '';
+  }
+});
 
 let isResizing = false;
 resizerEl.addEventListener('mousedown', () => {
@@ -719,7 +1101,9 @@ window.addEventListener('mouseup', () => {
 // Branch & Refresh Controls
 branchSelect.addEventListener('change', () => {
   if (branchSelect.value) {
-    void loadTree(branchSelect.value);
+    activeBranch = branchSelect.value;
+    resetCommitsPanel();
+    void loadTree(activeBranch);
   }
 });
 
@@ -983,6 +1367,9 @@ window.addEventListener('keydown', (e) => {
   } else if (mod && e.shiftKey && e.key.toLowerCase() === 'e') {
     e.preventDefault();
     switchSidebarPanel('explorer');
+  } else if (mod && e.shiftKey && e.key.toLowerCase() === 'g') {
+    e.preventDefault();
+    switchSidebarPanel('commits');
   } else if (mod && e.key.toLowerCase() === 'b') {
     e.preventDefault();
     sidebarEl.classList.toggle('collapsed');
